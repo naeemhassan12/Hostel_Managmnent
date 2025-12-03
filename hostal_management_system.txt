@@ -1,0 +1,219 @@
+1. hostel
+CREATE TABLE hostel (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    address TEXT,
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+🏬 2. floor
+CREATE TABLE floor (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    hostel_id INT NOT NULL,
+    floor_number INT NOT NULL,
+    total_rooms INT DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (hostel_id) REFERENCES hostel(id)
+);
+
+🚪 3. room
+CREATE TABLE room (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    floor_id INT NOT NULL,
+    room_number VARCHAR(50) NOT NULL,
+    capacity INT NOT NULL DEFAULT 1,
+    type ENUM('single','shared','luxury') DEFAULT 'single',
+    status ENUM('available','occupied','maintenance') DEFAULT 'available',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (floor_id) REFERENCES floor(id)
+);
+
+🧑‍🎓 4. student
+CREATE TABLE student (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    father_name VARCHAR(150),
+    cnic VARCHAR(20),
+    phone VARCHAR(20),
+    address TEXT,
+    guardian_contact VARCHAR(20),
+    room_status ENUM('active','left','expelled') DEFAULT 'active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+🛏 5. room_assignment
+
+(Room history — student may shift rooms)
+
+CREATE TABLE room_assignment (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    room_id INT NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE DEFAULT NULL,
+    status ENUM('active','completed','shifted') DEFAULT 'active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (student_id) REFERENCES student(id),
+    FOREIGN KEY (room_id) REFERENCES room(id)
+);
+
+💰 6. fee_structure
+CREATE TABLE fee_structure (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    room_type VARCHAR(50) NOT NULL,
+    monthly_fee DECIMAL(10,2) NOT NULL,
+    security_deposit DECIMAL(10,2) DEFAULT 0,
+    effective_from DATE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+📄 7. student_fee_ledger
+
+(Monthly fee records for each student)
+
+CREATE TABLE student_fee_ledger (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    month INT NOT NULL,
+    year INT NOT NULL,
+    amount DECIMAL(10,2) NOT NULL,
+    due_date DATE,
+    status ENUM('paid','unpaid','partial') DEFAULT 'unpaid',
+    generated_on DATE DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (student_id) REFERENCES student(id)
+);
+Recommended Transaction System Structure
+
+You need two types of transactions:
+
+Student-related transactions (income):
+
+Monthly fee payments
+
+Security deposit
+
+Fines, extra charges
+
+Refunds
+
+Hostel expense transactions (expense):
+
+Food, electricity, repairs
+
+Staff salaries
+
+Purchases
+
+To support both in one unified system, you can create:
+
+💳 1. transactions (master ledger)
+
+Every money movement (in or out) goes here.
+
+CREATE TABLE transactions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    transaction_type ENUM('income','expense') NOT NULL,
+    category_id INT DEFAULT NULL, -- links to expense/income categories
+    student_id INT DEFAULT NULL, -- only for student payments
+    amount DECIMAL(10,2) NOT NULL,
+    payment_method ENUM('cash','bank','online') DEFAULT 'cash',
+    description TEXT,
+    transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+📂 2. transaction_categories
+
+Allows you to categorize both expenses & incomes.
+
+CREATE TABLE transaction_categories (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    category_type ENUM('income','expense') NOT NULL,
+    name VARCHAR(150) NOT NULL
+);
+
+Examples:
+category_type	name
+income	Monthly Fee
+income	Security Deposit
+expense	Repair
+expense	Electricity Bill
+expense	Staff Salary
+🧾 3. student_payments (optional but recommended)
+
+If you want detailed tracking of fee payments:
+
+CREATE TABLE student_payments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    ledger_id INT DEFAULT NULL, -- student_fee_ledger.id
+    transaction_id INT NOT NULL, -- link to master transactions
+    amount DECIMAL(10,2) NOT NULL,
+    paid_on DATE NOT NULL DEFAULT CURRENT_DATE,
+    FOREIGN KEY (student_id) REFERENCES student(id),
+    FOREIGN KEY (transaction_id) REFERENCES transactions(id)
+);
+
+
+Use-case:
+
+Student pays fee → insert into student_payments → also insert transaction record.
+
+🧾 4. expense_details (optional)
+
+For logging detailed expense invoices:
+
+CREATE TABLE expense_details (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    transaction_id INT NOT NULL,
+    vendor VARCHAR(150),
+    bill_number VARCHAR(50),
+    expense_date DATE,
+    FOREIGN KEY (transaction_id) REFERENCES transactions(id)
+);
+
+📌 Flow Examples
+🟢 Student Pays Monthly Fee
+
+Insert into transactions:
+
+type = income  
+category = Monthly Fee  
+amount = 8000  
+student_id = 12  
+
+
+Insert into student_payments linking to the ledger month.
+
+🔴 Hostel Paid for Repair Expense
+
+Insert into transactions:
+
+type = expense  
+category = Repair  
+amount = 4500  
+vendor = ABC Repairs
+
+
+Insert into expense_details if required.
+
+📊 Reports You Can Make
+
+Using this structure, you can easily generate:
+
+✔ Total hostel income (monthly/yearly)
+✔ Total expenses (monthly/yearly)
+✔ Profit/loss summary
+✔ Student-wise payment history
+✔ Expense category spending
+✔ Pending fee vs received fee
+
+
+CREATE TABLE booking (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `floor_id` INT NOT NULL,
+    `room_id` INT NOT NULL,
+    `student_id` INT NOT NULL,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
