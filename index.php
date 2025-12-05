@@ -43,7 +43,10 @@ switch ($page) {
         break;
     case 'expensive_details':
         include "pages/expensive_details.php";
-        break;    
+        break;
+    case 'total_expense':
+        include "pages/total_expense.php";
+        break;
     default:
         include "inc/dashboard_cards.php"; // default dashboard
         break;

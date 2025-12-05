@@ -28,7 +28,7 @@ if (isset($_POST['AddTransaction'])) {
 
 // =================== UPDATE TRANSACTION ===================
 if (isset($_POST['UpdateTransaction'])) {
-    $id = $_POST['id'];
+    $id = $_POST['edit_transaction_id'];
     $tranType = $_POST['transaction_type'];
     $category_id = $_POST['category_id'] ?: NULL;
     $student_id = $_POST['student_id'] ?: NULL;
@@ -69,6 +69,8 @@ $sql = "
     SELECT 
         t.id,
         t.transaction_type,
+        t.category_id,
+        t.student_id,
         c.name AS category_name,
         s.name AS student_name,
         t.amount,
@@ -84,7 +86,6 @@ $sql = "
 $transactions = $conn->query($sql);
 ?>
 
-<!-- ================= TRANSACTIONS TABLE ================= -->
 <div class="card shadow-sm mt-4">
     <div class="card-header bg-info text-white d-flex justify-content-between">
         <h5 class="mb-0">Transactions</h5>
@@ -128,17 +129,16 @@ $transactions = $conn->query($sql);
                                 <td>
                                     <button 
                                         class="btn btn-warning btn-sm editFeeBtn" 
-                                       data-id="<?= $row['id'] ?>"
-                                       data-transaction_type="<?= $row['transaction_type'] ?>"
-                                        data-category="<?= $row['category_name'] ?>"
-                                        data-student_name="<?= $row['student_name'] ?>"
+                                        data-id="<?= $row['id'] ?>"
+                                        data-transaction_type="<?= $row['transaction_type'] ?>"
+                                        data-category_id="<?= $row['category_id'] ?>"
+                                        data-student_id="<?= $row['student_id'] ?>"
                                         data-amount="<?= $row['amount'] ?>"
                                         data-payment_method="<?= $row['payment_method'] ?>"
-                                        data-tramsactopm_date="<?= $row['transaction_date'] ?>"
-                                        data-description="<?= $row['description'] ?>"
-                                        >Edit</button>
-                                        
-                                    <a href="?delete=<?= $row['id'] ?>" 
+                                        data-transaction_date="<?= $row['transaction_date'] ?>"
+                                        data-description="<?= htmlspecialchars($row['description']) ?>"
+                                    >Edit</button>
+                                    <a href="?page=transaction&delete=<?= $row['id'] ?>" 
                                         class="btn btn-danger btn-sm"
                                         onclick="return confirm('Are you sure?')">Delete</a>
                                 </td>
@@ -153,8 +153,6 @@ $transactions = $conn->query($sql);
     </div>
 </div>
 
-
-
 <!-- ================= ADD TRANSACTION MODAL ================= -->
 <div class="modal fade" id="addTransactionModal">
     <div class="modal-dialog modal-lg">
@@ -163,11 +161,9 @@ $transactions = $conn->query($sql);
                 <h5 class="modal-title">Add Transaction</h5>
                 <button class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-
             <form method="POST" action="">
                 <div class="modal-body">
                     <div class="row">
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Transaction Type</label>
                             <select class="form-select" name="transaction_type" required>
@@ -176,7 +172,6 @@ $transactions = $conn->query($sql);
                                 <option value="expense">Expense</option>
                             </select>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Category</label>
                             <select class="form-select" name="category_id">
@@ -186,7 +181,6 @@ $transactions = $conn->query($sql);
                                 <?php endforeach; ?>
                             </select>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Student</label>
                             <select class="form-select" name="student_id">
@@ -196,12 +190,10 @@ $transactions = $conn->query($sql);
                                 <?php endforeach; ?>
                             </select>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Amount</label>
                             <input type="number" class="form-control" name="amount" step="0.01" required>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Payment Method</label>
                             <select class="form-select" name="payment_method">
@@ -210,29 +202,25 @@ $transactions = $conn->query($sql);
                                 <option value="online">Online</option>
                             </select>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Transaction Date</label>
                             <input type="date" class="form-control" name="transaction_date" required>
                         </div>
-
                         <div class="col-12 mb-3">
                             <label class="form-label">Description</label>
                             <textarea class="form-control" name="description" rows="2"></textarea>
                         </div>
-
                     </div>
                 </div>
-
                 <div class="modal-footer">
                     <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button class="btn btn-info" name="AddTransaction">Save</button>
                 </div>
             </form>
-
         </div>
     </div>
 </div>
+
 <!-- ================= EDIT TRANSACTION MODAL ================= -->
 <div class="modal fade" id="editTransactionModal">
     <div class="modal-dialog modal-lg">
@@ -241,13 +229,10 @@ $transactions = $conn->query($sql);
                 <h5 class="modal-title">Edit Transaction</h5>
                 <button class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-
-            <form method="POST" action="" id="editTransactionForm>
+            <form method="POST" action="" id="editTransactionForm">
                 <input type="hidden" name="edit_transaction_id" id="edit_transaction_id">
-
                 <div class="modal-body">
                     <div class="row">
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Transaction Type</label>
                             <select class="form-select" name="transaction_type" id="edit_transaction_type" required>
@@ -255,7 +240,6 @@ $transactions = $conn->query($sql);
                                 <option value="expense">Expense</option>
                             </select>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Category</label>
                             <select class="form-select" name="category_id" id="edit_category_id">
@@ -265,7 +249,6 @@ $transactions = $conn->query($sql);
                                 <?php endforeach; ?>
                             </select>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Student</label>
                             <select class="form-select" name="student_id" id="edit_student_id">
@@ -275,12 +258,10 @@ $transactions = $conn->query($sql);
                                 <?php endforeach; ?>
                             </select>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Amount</label>
                             <input type="number" class="form-control" name="amount" id="edit_amount" step="0.01" required>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Payment Method</label>
                             <select class="form-select" name="payment_method" id="edit_payment_method">
@@ -289,32 +270,27 @@ $transactions = $conn->query($sql);
                                 <option value="online">Online</option>
                             </select>
                         </div>
-
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Transaction Date</label>
                             <input type="date" class="form-control" name="transaction_date" id="edit_transaction_date" required>
                         </div>
-
                         <div class="col-12 mb-3">
                             <label class="form-label">Description</label>
                             <textarea class="form-control" name="description" id="edit_description" rows="2"></textarea>
                         </div>
-
                     </div>
                 </div>
-
                 <div class="modal-footer">
                     <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button class="btn btn-warning" name="UpdateTransaction">Update</button>
                 </div>
             </form>
-
         </div>
     </div>
 </div>
 
 <script>
-   const editButtons = document.querySelectorAll('.editFeeBtn');
+const editButtons = document.querySelectorAll('.editFeeBtn');
 const editModal = document.getElementById('editTransactionModal');
 
 editButtons.forEach(btn => {
@@ -330,6 +306,4 @@ editButtons.forEach(btn => {
         new bootstrap.Modal(editModal).show();
     });
 });
-
 </script>
-

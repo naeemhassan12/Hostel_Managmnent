@@ -12,5 +12,6 @@
     <a href="index.php?page=categories">Categories</a>
     <a href="index.php?page=student_form">Student Form</a>
     <a href="index.php?page=expensive_details">Expensive Details</a>
+    <a href="index.php?page=total_expense">Total Report</a>
     <a href="index.php?page=booking">Booking</a>
 </div>

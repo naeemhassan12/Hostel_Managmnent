@@ -1,608 +1,335 @@
 <?php
-include "config/db.php";
-session_start();
+include "config/db.php"; 
+$success = "";
+$error = "";
 
-// Handle Add Booking
-if (isset($_POST['AddBooking'])) {
-    $floor = $_POST['floor_id'];
-    $room = $_POST['room_id'];
-    $student = $_POST['student_id'];
+// =================== ADD TRANSACTION ===================
+if (isset($_POST['AddTransaction'])) {
+    $tranType = $_POST['transaction_type'];
+    $category_id = $_POST['category_id'] ?: NULL;
+    $student_id = $_POST['student_id'] ?: NULL;
+    $amount = $_POST['amount'];
+    $paymentMethod = $_POST['payment_method'];
+    $tranDate = $_POST['transaction_date'];
+    $description = $_POST['description'];
 
-    $stmt = "INSERT INTO booking (floor_id, room_id, student_id) VALUES ('$floor','$room','$student')";
-    $result = mysqli_query($conn, $stmt);
+    $stmt = $conn->prepare("INSERT INTO transactions 
+        (transaction_type, category_id, student_id, amount, payment_method, transaction_date, description)
+        VALUES (?, ?, ?, ?, ?, ?, ?)");
+    $stmt->bind_param("siidsss", $tranType, $category_id, $student_id, $amount, $paymentMethod, $tranDate, $description);
 
-    if ($result) {
-        $success = "Booking added successfully.";
+    if ($stmt->execute()) {
+        $success = "Transaction added successfully!";
     } else {
-        $error = "Booking Failed: " . mysqli_error($conn);
+        $error = "Insert failed: " . $stmt->error;
     }
+    $stmt->close();
 }
 
-// Handle Update Booking
-if (isset($_POST['UpdateBooking'])) {
-    $id = $_POST['bookingId'];
-    $floor = $_POST['floorId'];
-    $room = $_POST['roomId'];
-    $student = $_POST['studentId'];
+// =================== UPDATE TRANSACTION ===================
+if (isset($_POST['UpdateTransaction'])) {
+    $id = $_POST['id'];
+    $tranType = $_POST['transaction_type'];
+    $category_id = $_POST['category_id'] ?: NULL;
+    $student_id = $_POST['student_id'] ?: NULL;
+    $amount = $_POST['amount'];
+    $paymentMethod = $_POST['payment_method'];
+    $tranDate = $_POST['transaction_date'];
+    $description = $_POST['description'];
 
-    $stmt = "UPDATE booking SET floor_id='$floor', room_id='$room', student_id='$student' WHERE id='$id'";
-    $result = mysqli_query($conn, $stmt);
+    $stmt = $conn->prepare("UPDATE transactions 
+        SET transaction_type=?, category_id=?, student_id=?, amount=?, payment_method=?, transaction_date=?, description=?
+        WHERE id=?");
 
-    if ($result) {
-        $success = "Booking updated successfully.";
+    $stmt->bind_param("siidsssi", $tranType, $category_id, $student_id, $amount, $paymentMethod, $tranDate, $description, $id);
+
+    if ($stmt->execute()) {
+        $success = "Transaction updated successfully!";
     } else {
-        $error = "Update Failed: " . mysqli_error($conn);
+        $error = "Update failed: " . $stmt->error;
     }
+    $stmt->close();
 }
 
-// Handle Delete Booking
+// =================== DELETE TRANSACTION ===================
 if (isset($_GET['delete'])) {
     $id = $_GET['delete'];
-    mysqli_query($conn, "DELETE FROM booking WHERE id='$id'");
-    header("Location: " . $_SERVER['PHP_SELF']);
+    $conn->query("DELETE FROM transactions WHERE id=$id");
+    $success = "Transaction deleted successfully!";
+    header("Location: index.php?page=transaction");
     exit;
 }
 
-// Fetch floors, rooms, students
-$floors = $conn->query("SELECT id, floor_number FROM floor ORDER BY id ASC");
-$rooms = $conn->query("SELECT id, room_number FROM room ORDER BY id ASC");
+// =================== FETCH CATEGORIES & STUDENTS ===================
+$categories = $conn->query("SELECT id, name FROM categories ORDER BY name ASC");
 $students = $conn->query("SELECT id, name FROM student ORDER BY name ASC");
 
-// Fetch bookings with JOIN
-$bookings = $conn->query("
-    SELECT b.id,
-           f.floor_number AS floor_number,
-           r.room_number AS room_number,
-           s.name AS student_name
-    FROM booking b
-    JOIN floor f ON b.floor_id = f.id
-    JOIN room r ON b.room_id = r.id
-    JOIN student s ON b.student_id = s.id
-    ORDER BY b.id ASC
-");
-
+// =================== FETCH TRANSACTIONS ===================
+$sql = "
+    SELECT 
+        t.id,
+        t.transaction_type,
+        c.name AS category_name,
+        s.name AS student_name,
+        t.amount,
+        t.payment_method,
+        t.transaction_date,
+        t.description,
+        t.created_at
+    FROM transactions t
+    LEFT JOIN categories c ON t.category_id = c.id
+    LEFT JOIN student s ON t.student_id = s.id
+    ORDER BY t.id ASC
+";
+$transactions = $conn->query($sql);
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Booking | Hostel Management</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-light">
-<div class="container py-4">
-
-    <!-- Header -->
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3>Booking Management</h3>
-        <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addBookingModal">+ Add Booking</button>
+<!-- ================= TRANSACTIONS TABLE ================= -->
+<div class="card shadow-sm mt-4">
+    <div class="card-header bg-info text-white d-flex justify-content-between">
+        <h5 class="mb-0">Transactions</h5>
+        <button class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#addTransactionModal">
+            <i class="fa-solid fa-plus"></i> Add Transaction
+        </button>
     </div>
+    <div class="card-body">
+        <?php if($success) echo '<div class="alert alert-success">'.$success.'</div>'; ?>
+        <?php if($error) echo '<div class="alert alert-danger">'.$error.'</div>'; ?>
 
-    <!-- Alerts -->
-    <?php if (isset($success)): ?>
-        <div class="alert alert-success"><?= $success ?></div>
-    <?php endif; ?>
-    <?php if (isset($error)): ?>
-        <div class="alert alert-danger"><?= $error ?></div>
-    <?php endif; ?>
-
-    <!-- Booking Table -->
-    <div class="card shadow-sm">
-        <div class="card-body">
+        <div class="table-responsive">
             <table class="table table-bordered table-hover text-center align-middle">
                 <thead class="table-dark">
                     <tr>
-                        <th>ID</th>
-                        <th>Floor</th>
-                        <th>Room</th>
+                        <th>#</th>
+                        <th>Type</th>
+                        <th>Category</th>
                         <th>Student</th>
-                        <th>Status</th>
-                        <th width="150">Actions</th>
+                        <th>Amount</th>
+                        <th>Payment Method</th>
+                        <th>Date</th>
+                        <th>Description</th>
+                        <th>Created At</th>
+                        <th>Action</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if($bookings->num_rows > 0): ?>
-                        <?php while($row = $bookings->fetch_assoc()): ?>
+                    <?php if($transactions->num_rows): ?>
+                        <?php while($row = $transactions->fetch_assoc()): ?>
                             <tr>
                                 <td><?= $row['id'] ?></td>
-                                <td><?= $row['floor_number'] ?></td>
-                                <td><?= $row['room_number'] ?></td>
-                                <td><?= $row['student_number'] ?></td>
-                                <td><span class="badge bg-success">Booked</span></td>
+                                <td><?= ucfirst($row['transaction_type']) ?></td>
+                                <td><?= $row['category_name'] ?: '-' ?></td>
+                                <td><?= $row['student_name'] ?: '-' ?></td>
+                                <td><?= number_format($row['amount'], 2) ?></td>
+                                <td><?= ucfirst($row['payment_method']) ?></td>
+                                <td><?= $row['transaction_date'] ?></td>
+                                <td><?= $row['description'] ?></td>
+                                <td><?= $row['created_at'] ?></td>
                                 <td>
-                                    <button class="btn btn-sm btn-primary editBtn"
-                                        data-id="<?= $row['id'] ?>"
-                                        data-floor="<?= $row['floor_number'] ?>"
-                                        data-room="<?= $row['room_number'] ?>"
-                                        data-student="<?= $row['student_number'] ?>"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#editBookingModal"
-                                    >Edit</button>
-
-                                    <a href="?delete=<?= $row['id'] ?>" class="btn btn-sm btn-danger" onclick="return confirm('Delete this booking?')">Delete</a>
+                                    <button 
+                                        class="btn btn-warning btn-sm editFeeBtn" 
+                                       data-id="<?= $row['id'] ?>"
+                                       data-transaction_type="<?= $row['transaction_type'] ?>"
+                                        data-category="<?= $row['category_name'] ?>"
+                                        data-student_name="<?= $row['student_name'] ?>"
+                                        data-amount="<?= $row['amount'] ?>"
+                                        data-payment_method="<?= $row['payment_method'] ?>"
+                                        data-tramsactopm_date="<?= $row['transaction_date'] ?>"
+                                        data-description="<?= $row['description'] ?>"
+                                        >Edit</button>
+                                        
+                                    <a href="?delete=<?= $row['id'] ?>" 
+                                        class="btn btn-danger btn-sm"
+                                        onclick="return confirm('Are you sure?')">Delete</a>
                                 </td>
                             </tr>
                         <?php endwhile; ?>
                     <?php else: ?>
-                        <tr><td colspan="6" class="text-muted">No bookings found.</td></tr>
+                        <tr><td colspan="10" class="text-muted">No transactions found.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
         </div>
     </div>
-
 </div>
 
-<!-- Add Booking Modal -->
-<div class="modal fade" id="addBookingModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
+
+
+<!-- ================= ADD TRANSACTION MODAL ================= -->
+<div class="modal fade" id="addTransactionModal">
+    <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <form method="POST">
-                <div class="modal-header">
-                    <h5 class="modal-title">Add Booking</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title">Add Transaction</h5>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <form method="POST" action="">
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Floor</label>
-                        <select name="floor_id" class="form-select" required>
-                            <option value="">Select Floor</option>
-                            <?php while($f = $floors->fetch_assoc()): ?>
-                                <option value="<?= $f['id'] ?>"><?= $f['name'] ?></option>
-                            <?php endwhile; ?>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Room</label>
-                        <select name="room_id" class="form-select" required>
-                            <option value="">Select Room</option>
-                            <?php
-                            $rooms = $conn->query("SELECT id, name FROM rooms ORDER BY name ASC");
-                            while($r = $rooms->fetch_assoc()):
-                            ?>
-                                <option value="<?= $r['id'] ?>"><?= $r['name'] ?></option>
-                            <?php endwhile; ?>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Student</label>
-                        <select name="student_id" class="form-select" required>
-                            <option value="">Select Student</option>
-                            <?php
-                            $students = $conn->query("SELECT id, name FROM students ORDER BY name ASC");
-                            while($s = $students->fetch_assoc()):
-                            ?>
-                                <option value="<?= $s['id'] ?>"><?= $s['name'] ?></option>
-                            <?php endwhile; ?>
-                        </select>
+                    <div class="row">
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Transaction Type</label>
+                            <select class="form-select" name="transaction_type" required>
+                                <option value="">Select Type</option>
+                                <option value="income">Income</option>
+                                <option value="expense">Expense</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Category</label>
+                            <select class="form-select" name="category_id">
+                                <option value="">Select Category</option>
+                                <?php foreach ($categories as $cat): ?>
+                                    <option value="<?= $cat['id'] ?>"><?= $cat['name'] ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Student</label>
+                            <select class="form-select" name="student_id">
+                                <option value="">Select Student</option>
+                                <?php foreach ($students as $stu): ?>
+                                    <option value="<?= $stu['id'] ?>"><?= $stu['name'] ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Amount</label>
+                            <input type="number" class="form-control" name="amount" step="0.01" required>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Payment Method</label>
+                            <select class="form-select" name="payment_method">
+                                <option value="cash">Cash</option>
+                                <option value="bank">Bank</option>
+                                <option value="online">Online</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Transaction Date</label>
+                            <input type="date" class="form-control" name="transaction_date" required>
+                        </div>
+
+                        <div class="col-12 mb-3">
+                            <label class="form-label">Description</label>
+                            <textarea class="form-control" name="description" rows="2"></textarea>
+                        </div>
+
                     </div>
                 </div>
+
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" name="AddBooking" class="btn btn-success w-100">Add Booking</button>
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-info" name="AddTransaction">Save</button>
                 </div>
             </form>
+
         </div>
     </div>
 </div>
-
-<!-- Edit Booking Modal -->
-<div class="modal fade" id="editBookingModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
+<!-- ================= EDIT TRANSACTION MODAL ================= -->
+<div class="modal fade" id="editTransactionModal">
+    <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <form method="POST">
-                <div class="modal-header">
-                    <h5 class="modal-title">Edit Booking</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title">Edit Transaction</h5>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <form method="POST" action="" id="editTransactionForm>
+                <input type="hidden" name="edit_transaction_id" id="edit_transaction_id">
+
                 <div class="modal-body">
-                    <input type="hidden" name="bookingId" id="editBookingId">
-                    <div class="mb-3">
-                        <label class="form-label">Floor</label>
-                        <select name="floorId" class="form-select" id="editFloorId" required></select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Room</label>
-                        <select name="roomId" class="form-select" id="editRoomId" required></select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Student</label>
-                        <select name="studentId" class="form-select" id="editStudentId" required></select>
+                    <div class="row">
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Transaction Type</label>
+                            <select class="form-select" name="transaction_type" id="edit_transaction_type" required>
+                                <option value="income">Income</option>
+                                <option value="expense">Expense</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Category</label>
+                            <select class="form-select" name="category_id" id="edit_category_id">
+                                <option value="">Select Category</option>
+                                <?php foreach ($categories as $cat): ?>
+                                    <option value="<?= $cat['id'] ?>"><?= $cat['name'] ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Student</label>
+                            <select class="form-select" name="student_id" id="edit_student_id">
+                                <option value="">Select Student</option>
+                                <?php foreach ($students as $stu): ?>
+                                    <option value="<?= $stu['id'] ?>"><?= $stu['name'] ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Amount</label>
+                            <input type="number" class="form-control" name="amount" id="edit_amount" step="0.01" required>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Payment Method</label>
+                            <select class="form-select" name="payment_method" id="edit_payment_method">
+                                <option value="cash">Cash</option>
+                                <option value="bank">Bank</option>
+                                <option value="online">Online</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Transaction Date</label>
+                            <input type="date" class="form-control" name="transaction_date" id="edit_transaction_date" required>
+                        </div>
+
+                        <div class="col-12 mb-3">
+                            <label class="form-label">Description</label>
+                            <textarea class="form-control" name="description" id="edit_description" rows="2"></textarea>
+                        </div>
+
                     </div>
                 </div>
+
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" name="UpdateBooking" class="btn btn-primary w-100">Update Booking</button>
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-warning" name="UpdateTransaction">Update</button>
                 </div>
             </form>
+
         </div>
     </div>
 </div>
-
-<!-- Bootstrap JS -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-
-<!-- Edit modal JS -->
-<script>
-document.querySelectorAll('.editBtn').forEach(btn => {
-    btn.addEventListener('click', function() {
-        const id = this.dataset.id;
-        const floor = this.dataset.floor;
-        const room = this.dataset.room;
-        const student = this.dataset.student;
-
-        document.getElementById('editBookingId').value = id;
-
-        // Populate Floors
-        const floorSelect = document.getElementById('editFloorId');
-        floorSelect.innerHTML = '';
-        <?php
-        $floors = $conn->query("SELECT id, name FROM floors ORDER BY name ASC");
-        while($f = $floors->fetch_assoc()):
-        ?>
-        floorSelect.innerHTML += `<option value="<?= $f['id'] ?>" <?= $f['name'] === '`+floor+`' ? 'selected' : '' ?>><?= $f['name'] ?></option>`;
-        <?php endwhile; ?>
-
-        // Populate Rooms
-        const roomSelect = document.getElementById('editRoomId');
-        roomSelect.innerHTML = '';
-        <?php
-        $rooms = $conn->query("SELECT id, name FROM rooms ORDER BY name ASC");
-        while($r = $rooms->fetch_assoc()):
-        ?>
-        roomSelect.innerHTML += `<option value="<?= $r['id'] ?>" <?= $r['name'] === '`+room+`' ? 'selected' : '' ?>><?= $r['name'] ?></option>`;
-        <?php endwhile; ?>
-
-        // Populate Students
-        const studentSelect = document.getElementById('editStudentId');
-        studentSelect.innerHTML = '';
-        <?php
-        $students = $conn->query("SELECT id, name FROM students ORDER BY name ASC");
-        while($s = $students->fetch_assoc()):
-        ?>
-        studentSelect.innerHTML += `<option value="<?= $s['id'] ?>" <?= $s['name'] === '`+student+`' ? 'selected' : '' ?>><?= $s['name'] ?></option>`;
-        <?php endwhile; ?>
-    });
-});
-</script>
-
-</body>
-</html>
-
-
-
-<!-- second code for register -->
- <?php
-// booking.php
-include "config/db.php";
-session_start();
-
-// helper: redirect back to this file with optional query string
-function redirect_self($qs = '') {
-    $url = $_SERVER['PHP_SELF'];
-    if ($qs) $url .= '?' . $qs;
-    header("Location: $url");
-    exit;
-}
-
-// load dropdown data into arrays
-// $floors = [];
-// $rooms = [];
-// $students = [];
-
-// $res = $conn->query("SELECT id, floor_number FROM `floor` ORDER BY floor_number ASC");
-// if ($res) while ($r = $res->fetch_assoc()) $floors[] = $r;
-
-// $res = $conn->query("SELECT id, room_number FROM `room` ORDER BY room_number ASC");
-// if ($res) while ($r = $res->fetch_assoc()) $rooms[] = $r;
-
-// $res = $conn->query("SELECT id, name FROM `student` ORDER BY name ASC");
-// if ($res) while ($r = $res->fetch_assoc()) $students[] = $r;
-
-// handle Add Booking (POST)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['AddBooking'])) {
-    $floor = intval($_POST['floorId'] ?? 0);
-    $room = intval($_POST['roomId'] ?? 0);
-    $student = intval($_POST['studentId'] ?? 0);
-    $status = trim($_POST['status'] ?? 'booked'); // default "booked"
-
-    if ($floor && $room && $student) {
-        $stmt = $conn->prepare("INSERT INTO booking (floor_id, room_id, student_id, status) VALUES (?,?,?,?)");
-        $stmt->bind_param("iiis", $floor, $room, $student, $status);
-        $ok = $stmt->execute();
-        $stmt->close();
-
-        if ($ok) redirect_self('msg=' . urlencode('Booking added'));
-        else $error = "Insert failed: " . $conn->error;
-    } else {
-        $error = "Please select floor, room and student.";
-    }
-}
-
-// handle Update Booking (POST)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['UpdateBooking'])) {
-    $id = intval($_POST['bookingId'] ?? 0);
-    $floor = intval($_POST['floorId'] ?? 0);
-    $room = intval($_POST['roomId'] ?? 0);
-    $student = intval($_POST['studentId'] ?? 0);
-    $status = trim($_POST['status'] ?? 'booked');
-
-    if ($id && $floor && $room && $student) {
-        $stmt = $conn->prepare("UPDATE booking SET floor_id=?, room_id=?, student_id=?, status=? WHERE id=?");
-        $stmt->bind_param("iiisi", $floor, $room, $student, $status, $id);
-        $ok = $stmt->execute();
-        $stmt->close();
-
-        if ($ok) redirect_self('msg=' . urlencode('Booking updated'));
-        else $error = "Update failed: " . $conn->error;
-    } else {
-        $error = "Invalid data for update.";
-    }
-}
-
-// handle Delete (GET)
-if (isset($_GET['delete'])) {
-    $id = intval($_GET['delete']);
-    if ($id) {
-        $stmt = $conn->prepare("DELETE FROM booking WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
-    }
-    redirect_self('msg=' . urlencode('Booking deleted'));
-}
-
-$floors = [];
-$rooms = [];
-$students = [];
-
-$res = $conn->query("SELECT id, floor_number FROM `floor` ORDER BY floor_number ASC");
-if ($res) while ($r = $res->fetch_assoc()) $floors[] = $r;
-
-$res = $conn->query("SELECT id, room_number FROM `room` ORDER BY room_number ASC");
-if ($res) while ($r = $res->fetch_assoc()) $rooms[] = $r;
-
-$res = $conn->query("SELECT id, name FROM `student` ORDER BY name ASC");
-if ($res) while ($r = $res->fetch_assoc()) $students[] = $r;
-// fetch bookings joined
-$bookings = [];
-$bq = "
-    SELECT b.id,
-           f.floor_number AS floor_number,
-           r.room_number AS room_number,
-           s.name AS student_name
-    FROM booking b
-    JOIN floor f ON b.floor_id = f.id
-    JOIN room r ON b.room_id = r.id
-    JOIN student s ON b.student_id = s.id
-    ORDER BY b.id ASC
-
-";
-$res = $conn->query($bq);
-if ($res) {
-    while ($row = $res->fetch_assoc()) $bookings[] = $row;
-}
-
-$msg = $_GET['msg'] ?? null;
-?>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8" />
-    <title>Booking Management</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-light">
-<div class="container py-4">
-
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3>Booking Management</h3>
-        <div>
-            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addBookingModal">+ Add Booking</button>
-        </div>
-    </div>
-
-    <?php if (!empty($msg)): ?>
-        <div class="alert alert-success"><?= htmlspecialchars($msg) ?></div>
-    <?php endif; ?>
-    <?php if (!empty($error)): ?>
-        <div class="alert alert-danger"><?= htmlspecialchars($error) ?></div>
-    <?php endif; ?>
-
-    <div class="card shadow-sm">
-        <div class="card-body p-0">
-            <table class="table table-bordered table-hover text-center align-middle mb-0">
-                <thead class="table-dark">
-                    <tr>
-                        <th>ID</th>
-                        <th>Floor</th>
-                        <th>Room</th>
-                        <th>Student</th>
-                        <th>Status</th>
-                        <th>Created</th>
-                        <th width="170">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (count($bookings) === 0): ?>
-                        <tr><td colspan="7" class="text-muted py-4">No bookings found.</td></tr>
-                    <?php else: ?>
-                        <?php foreach ($bookings as $b): ?>
-                            <tr>
-                                <td><?= htmlspecialchars($b['id']) ?></td>
-                                <td><?= htmlspecialchars($b['floor_number']) ?></td>
-                                <td><?= htmlspecialchars($b['room_number']) ?></td>
-                                <td><?= htmlspecialchars($b['student_name']) ?></td>
-                                <td><?= htmlspecialchars($b['status']) ?></td>
-                                <td>
-                                    <?php
-                                        // $st = strtolower($b['status']);
-                                        // if ($st === 'booked') echo '<span class="badge bg-success">Booked</span>';
-                                        // elseif ($st === 'cancelled') echo '<span class="badge bg-danger">Cancelled</span>';
-                                        // else echo '<span class="badge bg-secondary">'.htmlspecialchars($b['status']).'</span>';
-                                    ?>
-                                </td>
-                                <td><?= htmlspecialchars($b['created_at']) ?></td>
-                                <td>
-                                    <button class="btn btn-sm btn-primary editBtn"
-                                        data-id="<?= $b['id'] ?>"
-                                        data-floor-id="<?= $b['floor_id'] ?>"
-                                        data-room-id="<?= $b['room_id'] ?>"
-                                        data-student-id="<?= $b['student_id'] ?>"
-                                        data-status="<?= htmlspecialchars($b['status']) ?>"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#editBookingModal">
-                                        Edit
-                                    </button>
-
-                                    <a href="?delete=<?= $b['id'] ?>"
-                                       class="btn btn-sm btn-danger"
-                                       onclick="return confirm('Delete this booking?')">Delete</a>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-</div>
-
-<!-- Add Booking Modal -->
-<div class="modal fade" id="addBookingModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <form method="POST" class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Add Booking</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label">Floor</label>
-                    <select name="floorId" class="form-select" required>
-                        <option value="">Select Floor</option>
-                        <?php foreach ($floors as $f): ?>
-                            <option value="<?= $f['id'] ?>"><?= htmlspecialchars($f['floor_number']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Room</label>
-                    <select name="roomId" class="form-select" required>
-                        <option value="">Select Room</option>
-                        <?php foreach ($rooms as $r): ?>
-                            <option value="<?= $r['id'] ?>"><?= htmlspecialchars($r['room_number']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Student</label>
-                    <select name="studentId" class="form-select" required>
-                        <option value="">Select Student</option>
-                        <?php foreach ($students as $s): ?>
-                            <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Status</label>
-                    <select name="status" class="form-select">
-                        <option value="booked">Booked</option>
-                        <option value="cancelled">Cancelled</option>
-                    </select>
-                </div>
-
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" name="AddBooking" class="btn btn-success w-100">Add Booking</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Edit Booking Modal -->
-<div class="modal fade" id="editBookingModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <form method="POST" class="modal-content" id="editBookingForm">
-            <div class="modal-header">
-                <h5 class="modal-title">Edit Booking</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" name="bookingId" id="editBookingId" value="">
-
-                <div class="mb-3">
-                    <label class="form-label">Floor</label>
-                    <select name="floorId" class="form-select" id="editFloorId" required>
-                        <option value="">Select Floor</option>
-                        <?php foreach ($floors as $f): ?>
-                            <option value="<?= $f['id'] ?>"><?= htmlspecialchars($f['floor_number']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Room</label>
-                    <select name="roomId" class="form-select" id="editRoomId" required>
-                        <option value="">Select Room</option>
-                        <?php foreach ($rooms as $r): ?>
-                            <option value="<?= $r['id'] ?>"><?= htmlspecialchars($r['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Student</label>
-                    <select name="studentId" class="form-select" id="editStudentId" required>
-                        <option value="">Select Student</option>
-                        <?php foreach ($students as $s): ?>
-                            <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Status</label>
-                    <select name="status" class="form-select" id="editStatus">
-                        <option value="booked">Booked</option>
-                        <option value="cancelled">Cancelled</option>
-                    </select>
-                </div>
-
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" name="UpdateBooking" class="btn btn-primary w-100">Update Booking</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
 <script>
-// fill edit modal when Edit clicked
-document.querySelectorAll('.editBtn').forEach(btn => {
-    btn.addEventListener('click', function() {
-        const id = this.dataset.id;
-        const floorId = this.dataset.floorId;
-        const roomId = this.dataset.roomId;
-        const studentId = this.dataset.studentId;
-        const status = this.dataset.status;
+   const editButtons = document.querySelectorAll('.editFeeBtn');
+const editModal = document.getElementById('editTransactionModal');
 
-        document.getElementById('editBookingId').value = id;
-        document.getElementById('editFloorId').value = floorId;
-        document.getElementById('editRoomId').value = roomId;
-        document.getElementById('editStudentId').value = studentId;
-        document.getElementById('editStatus').value = status;
+editButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+        editModal.querySelector('#edit_transaction_id').value = btn.getAttribute('data-id');
+        editModal.querySelector('#edit_transaction_type').value = btn.getAttribute('data-transaction_type');
+        editModal.querySelector('#edit_category_id').value = btn.getAttribute('data-category_id');
+        editModal.querySelector('#edit_student_id').value = btn.getAttribute('data-student_id');
+        editModal.querySelector('#edit_amount').value = btn.getAttribute('data-amount');
+        editModal.querySelector('#edit_payment_method').value = btn.getAttribute('data-payment_method');
+        editModal.querySelector('#edit_transaction_date').value = btn.getAttribute('data-transaction_date');
+        editModal.querySelector('#edit_description').value = btn.getAttribute('data-description');
+        new bootstrap.Modal(editModal).show();
     });
 });
+
 </script>
-</body>
-</html>
+
